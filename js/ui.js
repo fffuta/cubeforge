@@ -370,25 +370,16 @@
     });
   }
 
-  function addFromFile(name, type, src) {
-    CF.toast(type === 'ts' ? CF.t('ui.tsLoading') : CF.t('ui.modOk'));
-    return CF.addModSource(name, type, src).then(function (m) {
+  function addFromFile(name, src) {
+    return CF.addModSource(name, 'cfmc', src).then(function (m) {
       buildMods();
       CF.toast(m.error ? CF.t('ui.modErr') : CF.t('ui.modOk'));
     }).catch(function (e) {
-      const msg = (e && e.message === 'ts') ? CF.t('ui.tsFail') : CF.t('ui.modBad');
+      // 行番号つきのエラー（命令の書き間違い）はそのまま見せる
+      const msg = (e && e.message && e.message !== 'cfmc') ? e.message : CF.t('ui.modBad');
       CF.toast(msg);
       CF.message(msg);
     });
-  }
-
-  function typeOf(filename) {
-    const f = filename.toLowerCase();
-    if (f.endsWith('.ts')) return 'ts';
-    if (f.endsWith('.json')) return 'json';
-    if (f.endsWith('.xml')) return 'xml';
-    if (f.endsWith('.cfmc')) return 'cfmc';
-    return 'js';
   }
 
   // ---------- インベントリ ----------
@@ -477,28 +468,15 @@
     });
 
     $('b-modadd').addEventListener('click', function () { $('mod-file').click(); });
-    $('b-sample-realism').addEventListener('click', function () { sample('realism'); });
-    $('b-sample-json').addEventListener('click', function () { sample('json'); });
-    $('b-sample-xml').addEventListener('click', function () { sample('xml'); });
-    $('b-sample-ts').addEventListener('click', function () { sample('ts'); });
-    $('b-sample-map').addEventListener('click', function () { sample('map'); });
     $('b-inv-close').addEventListener('click', function () { CF.craftReturn(); CF.resumePlay(); });
-    function sample(key) {
-      CF.addSample(key).then(function (m) {
-        buildMods();
-        CF.toast(m.error ? CF.t('ui.modErr') : CF.t('ui.modOk'));
-      }).catch(function () {
-        CF.toast(CF.t('ui.tsFail'));
-      });
-    }
     $('mod-file').addEventListener('change', function (e) {
       const f = e.target.files[0];
       e.target.value = '';
       if (!f) return;
-      const type = typeOf(f.name);
+      if (!/\.cfmc$/i.test(f.name)) { CF.toast(CF.t('ui.modBad')); return; }
       const r = new FileReader();
       r.onload = function () {
-        addFromFile(f.name.replace(/\.(js|ts|json|xml)$/i, ''), type, String(r.result));
+        addFromFile(f.name.replace(/\.cfmc$/i, ''), String(r.result));
       };
       r.readAsText(f);
     });

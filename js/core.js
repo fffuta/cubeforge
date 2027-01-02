@@ -1,6 +1,6 @@
 // Cubeforge: 共通の定数・乱数・ノイズ・ブロック定義
 const CF = (window.CF = window.CF || {});
-CF.VERSION = '2.8';
+CF.VERSION = '2.9';
 
 CF.CS = 16;          // チャンクの一辺（マス）
 CF.H = 64;           // 世界の高さ（マス）

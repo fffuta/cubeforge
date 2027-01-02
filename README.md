@@ -38,7 +38,7 @@
 ## 表示
 
 - 通常は、くっきりしたドット絵のテクスチャで表示されます。
-- **影MOD**（サンプル同梱）を有効にすると、質感がリアルになり、影と陰影が付きます。MODを外すと通常表示に戻ります。
+- **影MOD**（`realism on` の命令を含むMOD）を有効にすると、質感がリアルになり、影と陰影が付きます。MODを外すと通常表示に戻ります。
 
 ## Windows版（exe）
 
@@ -55,51 +55,33 @@
 
 ## MOD
 
-MODを画面で作るなら、[cubeforge MODCreator（CFMC）](https://github.com/ffffut/Cubeforge-MODCreator)を使えます。暗号化した `.cfmc` の MOD ファイルを保存できます。
+MODは暗号化した `.cfmc` ファイルだけに対応しています。中身は JavaScript ではなく、命令を1行ずつ書いたものです。MODを作るには [cubeforge MODCreator（CFMC）](https://github.com/ffffut/Cubeforge-MODCreator) を使います。画面で作るか、命令を直接書いて保存できます。
 
+「MOD管理」から `.cfmc` を追加します。
 
-「MOD管理」から追加します。対応形式は次のとおりです。
+### 命令の形式（CFML）
 
-- `.js`：JavaScript
-- `.ts`：TypeScript（使うときに変換器を読み込みます）
-- `.json` / `.xml`：ブロックの追加、ホットバーへの配置、メッセージなどを宣言的に書けます
-
-同梱のサンプル：影MOD、地図MOD（Mキーで大きさを切り替え）、ガラス（JSON）、木の箱（XML）、ランタン（TypeScript）
-
-### MOD API（抜粋）
-
-```js
-const glass = api.registerBlock({ key: "glass", name: "ガラス", color: 0xbfe9ff });
-api.setHotbarSlot(7, glass);
-api.on("place", (x, y, z, id) => { if (id === glass) api.message("置きました"); });
-api.setRealism(true);                      // リアル表現を有効にする
-api.ui.overlay("map", { corner: "tr", size: 150, draw: (ctx, w, h, info) => {} });
-api.ui.key("KeyM", () => {});
+```
+// にぎやかなベル
+name "にぎやか"
+realism off
+setting loud "にぎやかモード" off
+block bell "ベル" #ffcc00
+hotbar 6 bell
+message place bell when loud "チリン"
 ```
 
-> MODは同じページの中で実行されます。信頼できるMODだけ入れてください。
+- `name "名前"`：覚え書き（動きには関係しません）
+- `realism on|off`：リアル表現（影・陰影）を有効にするか
+- `setting キー "表示名" [on|off]`：設定画面にON/OFFのスイッチを出します。最後の値が最初の値です
+- `block キー "名前" #rrggbb`：ブロックを追加します
+- `hotbar 1〜9 キー`：ホットバーの枠に置きます
+- `message break|place キー [when 設定のキー] "文字"`：壊した・置いたときにメッセージを出します。`when` があれば、その設定がONのときだけ出ます
+- `//` で始まる行は覚え書きです
 
-### 設定（true / false）をJSONMODで作る
+間違いがあると、行番号つきで知らせます（例：「行 3：色は #rrggbb の形で書いてください」）。
 
-JSONのMODには `settings` を書けます。設定画面の「MOD設定」にON/OFFのスイッチが出ます。`messages` の `when` に設定のキーを書くと、そのスイッチがONのときだけメッセージが出ます。
-
-```json
-{
-  "name": "にぎやか",
-  "settings": [
-    { "key": "loud", "label": "にぎやかモード", "default": false }
-  ],
-  "blocks": [ { "key": "bell", "name": "ベル", "color": "#ffcc00" } ],
-  "hotbar": [ { "slot": 6, "key": "bell" } ],
-  "messages": [ { "event": "place", "key": "bell", "text": "チリン", "when": "loud" } ]
-}
-```
-
-- `settings`：`key`（キー）、`label`（画面に出る名前）、`default`（最初の値。`true` か `false`）
-- `messages` の `when`：このキーの設定がONのときだけ出す（省略すると常に出す）
-- 設定の値は、MODごとにこのブラウザに保存されます
-
-JS・TypeScript のMODでは `api.addToggle({ key, label, default, onChange(v) {} })` で同じ設定を作れます。`api.getToggle(key)` で今の値を読めます。
+> MODは同じページの中で動きます。信頼できるMODだけ入れてください。
 
 ## 保存
 
@@ -121,6 +103,13 @@ js/      core, settings, i18n, i18n-ext, atlas, world, mesh, render, sky, sound,
 ```
 
 ## 変更履歴
+
+### V2.9（.cfmc だけの MOD・命令の形式）
+- **MOD は .cfmc だけ**：`.js`・`.ts`・`.json`・`.xml` の MOD は読み込めなくなりました。JavaScript は読み込まず、実行もしません。
+- **命令の形式（CFML）**：`.cfmc` の中身は、`name` `realism` `setting` `block` `hotbar` `message` の命令を1行ずつ書いたものです。MODCreator で作れます。
+- **古い MOD**：今まで入れた JavaScript などの MOD は、動かず「新しい形式に対応していません」と表示されます。作り直してください。
+- **削除したもの**：地図MODのサンプル（画面の重ね表示は命令では作れないため）、JSON・XML・TypeScript・影MOD・地図MODのサンプルボタン。
+- **注意**：暗号化は中身を見えにくくするためのものです。鍵はゲームの中にあるため、完全に秘密にすることはできません。
 
 ### V2.8（暗号化した MOD：.cfmc）
 - **.cfmc の MOD**：MOD の中身を暗号化した `.cfmc` ファイルを読み込めるようにしました。開くと文字化けして、テキストとして読めません。「MOD管理」から、JSON などと同じように追加できます。
