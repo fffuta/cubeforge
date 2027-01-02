@@ -24,10 +24,14 @@
   CF.STACK_MAX = MAX;
   CF.stacks = emptyStacks();
 
+  // MODのレシピも含めて、すべてのレシピ
+  const allRecipes = () => RECIPES.concat(CF.modRecipes || []);
+
   function swatchOf(d) {
     const sw = document.createElement('div');
     sw.className = 'swatch';
-    sw.style.background = '#' + d.top.toString(16).padStart(6, '0');
+    if (d.icon) sw.style.background = 'center/cover no-repeat url(' + d.icon + ')';
+    else sw.style.background = '#' + d.top.toString(16).padStart(6, '0');
     return sw;
   }
   const countLabel = n => { const s = document.createElement('span'); s.className = 'scnt'; s.textContent = '×' + n; return s; };
@@ -129,7 +133,7 @@
       for (let c = c0; c <= c1; c++) row.push(g[r][c]);
       trim.push(row);
     }
-    for (const rec of RECIPES) {
+    for (const rec of allRecipes()) {
       if (rec.shape.length !== trim.length || rec.shape[0].length !== trim[0].length) continue;
       if (rec.shape.every(function (row, r) { return row.every(function (v, c) { return v === trim[r][c]; }); })) return rec;
     }
@@ -288,7 +292,7 @@
     h.className = 'group';
     h.textContent = CF.t('ui.recipes');
     box.appendChild(h);
-    RECIPES.forEach(function (r) {
+    allRecipes().forEach(function (r) {
       const line = document.createElement('div');
       line.className = 'recipe-line';
       line.textContent = shapeText(r.shape) + ' → ' + CF.blockDef(r.out[0]).name + '×' + r.out[1];

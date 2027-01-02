@@ -1,6 +1,6 @@
 // Cubeforge: 共通の定数・乱数・ノイズ・ブロック定義
 const CF = (window.CF = window.CF || {});
-CF.VERSION = '2.9';
+CF.VERSION = '3.0';
 
 CF.CS = 16;          // チャンクの一辺（マス）
 CF.H = 64;           // 世界の高さ（マス）
@@ -41,9 +41,14 @@ CF.blockDef = function (id) {
   }
   for (let i = 0; i < CF.customBlocks.length; i++) {
     const c = CF.customBlocks[i];
-    if (c.id === id) return { id: id, name: c.name, top: c.color, side: c.color, bottom: c.color, custom: true };
+    if (c.id === id) return { id: id, name: c.name, top: c.color, side: c.color, bottom: c.color, custom: true, item: !!c.item, icon: c.icon || null };
   }
   return { id: 0, name: '', top: 0, side: 0, bottom: 0, custom: false };
+};
+
+// MODのアイテム（置けないもの）か
+CF.isItem = function (id) {
+  return id >= CF.BUILTIN.length && CF.customBlocks.some(function (c) { return c.id === id && c.item; });
 };
 
 // クリエイティブの初期ホットバー。サバイバルは最初は空（0）で、拾ったものが入る

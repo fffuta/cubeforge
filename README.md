@@ -55,11 +55,36 @@
 
 ## MOD
 
-MODは暗号化した `.cfmc` ファイルだけに対応しています。中身は JavaScript ではなく、命令を1行ずつ書いたものです。MODを作るには [cubeforge MODCreator（CFMC）](https://github.com/ffffut/Cubeforge-MODCreator) を使います。画面で作るか、命令を直接書いて保存できます。
+MOD は暗号化した `.cfmc` ファイルで入れます。中身は次のどちらかです。作るには [cubeforge MODCreator](https://github.com/ffffut/Cubeforge-MODCreator) を使います。
 
-「MOD管理」から `.cfmc` を追加します。
+- **JavaScript（CFMC3）**：アイテム・モブ・出来事・レシピなど、何でも書ける形式です。
+- **命令（CFMC2）**：`name` `realism` `setting` `block` `hotbar` `message` を1行ずつ書く、簡単な形式です。
 
-### 命令の形式（CFML）
+「MOD管理」から `.cfmc` を追加します。古い `.js` `.json` `.xml` `.ts` の MOD は使えません。
+
+### JavaScript の MOD（API）
+
+MOD は同じページの中で動きます。ブラウザでできることは何でもできるので、信頼できる MOD だけ入れてください。
+
+```js
+const coin = api.registerItem({ key: "coin", name: "コイン", color: 0xffd700 });   // 置けないアイテム（icon に画像 data:URL も入れられる）
+const slime = api.registerMob({
+  key: "slime", name: "スライム", hp: 4, speed: 1.0, height: 0.7, hostile: true, spawn: "night", cap: 3,
+  parts: [{ size: [0.7, 0.6, 0.7], at: [0, 0.3, 0], color: 0x60d060 }],      // tex に画像 data:URL を入れると、その絵になる
+  ai(self, dt) { if (self.dist() < 10) { const d = self.toPlayer(); self.move(d[0], d[1]); } else self.stop(); }
+});
+api.addRecipe({ shape: [[3]], out: [coin, 2] });                              // 石 → コイン2個
+api.on("kill", (mob, kind) => { if (String(kind).endsWith(":slime")) api.giveItem(coin, 1); });
+api.on("use", (id) => { if (id === coin) api.message("コインを使った"); });
+```
+
+- ブロック：`api.registerBlock({ key, name, color })`（色だけ。画像のテクスチャはまだ使えません）
+- アイテム：`api.registerItem({ key, name, color, icon })`。ホットバーや持ち物に入り、置けません。持って押すと `use` が出ます
+- モブ：`api.registerMob({ key, name, hp, speed, height, hostile, spawn, cap, parts, ai })`。`spawn` は `"day"` `"night"` `"any"` `"none"`（`none` は `api.spawnMob` だけで出ます）。`ai(self, dt)` の `self` は `x y z hp data dist() toPlayer() move(dx,dz) stop() jump() hurtPlayer(n) remove()`
+- 出来事：`api.on("break"|"place", (x,y,z,id))`、`"use" (id,x,y,z)`、`"hit" (mob,dmg)`、`"kill" (mob,kind)`、`"tick" (dt)`
+- その他：`api.message` `api.setHotbarSlot(0〜8, id)` `api.giveItem(id,n)` `api.addRecipe({shape,out})` `api.setRealism` `api.addToggle` `api.getToggle` `api.getBlock` `api.setBlock` `api.player()` `api.blockId(key)`
+
+### 命令の MOD（CFML）
 
 ```
 // にぎやかなベル
@@ -81,8 +106,6 @@ message place bell when loud "チリン"
 
 間違いがあると、行番号つきで知らせます（例：「行 3：色は #rrggbb の形で書いてください」）。
 
-> MODは同じページの中で動きます。信頼できるMODだけ入れてください。
-
 ## 保存
 
 「保存」でブラウザ内（localStorage）に保存します。保存されるのは、変更したチャンク、種、モード、体力、在庫、プレイヤーの位置です。
@@ -103,6 +126,12 @@ js/      core, settings, i18n, i18n-ext, atlas, world, mesh, render, sky, sound,
 ```
 
 ## 変更履歴
+
+### V3.0（JavaScript の MOD・アイテム・モブ・出来事）
+- **JavaScript の MOD（CFMC3）**：暗号化した `.cfmc` の中身を JavaScript にできるようになりました。アイテム・画像つきのモブ・出来事（使う・叩く・倒す・毎フレーム）・レシピを、Java版 MOD のように足せます。
+- **命令の MOD（CFMC2）**：今まで通り使えます。
+- **注意**：ブロックの画像（テクスチャ）はまだ色だけです。サバイバルでは、MOD の `setHotbarSlot` は持ち物のホットバーに上書きされます。MOD は同じページの中で動くため、信頼できるものだけ入れてください。
+- **暗号化**：見えにくくするためのものです。鍵はゲームの中にあるため、完全に秘密にはできません。
 
 ### V2.9（.cfmc だけの MOD・命令の形式）
 - **MOD は .cfmc だけ**：`.js`・`.ts`・`.json`・`.xml` の MOD は読み込めなくなりました。JavaScript は読み込まず、実行もしません。

@@ -204,6 +204,7 @@
   function simulate(dt) {
     CF.phase = (CF.phase + dt / CF.settings.dayLength) % 1;
     CF.step(dt, CF.state.playing);
+    if (CF.state.playing) CF.emit('tick', dt);
     CF.updateDrops(dt, CF.player.x, CF.player.y, CF.player.z);
     CF.updateMobs(dt);
     CF.updateSplash(dt);
@@ -237,6 +238,12 @@
       if (CF.mobAttack(p.x, p.y + PL.EYE, p.z, dx, dy, dz, tdist)) inp.doBreak = false;
     }
 
+    // アイテムを持って押したら「使う」イベント（置けないので、ブロックには作用しない）
+    if (CF.state.playing && inp.doPlace && CF.isItem(CF.HOTBAR[CF.state.slot])) {
+      const t = CF.target;
+      CF.emit('use', CF.HOTBAR[CF.state.slot], t ? t.x : null, t ? t.y : null, t ? t.z : null);
+      inp.doPlace = false;
+    }
     if (CF.state.playing && CF.target) {
       if (inp.doBreak) {
         const t = CF.target, before = CF.blk(t.x, t.y, t.z);

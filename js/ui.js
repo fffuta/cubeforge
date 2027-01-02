@@ -37,7 +37,7 @@
       const st = CF.settings.mode === 'survival' ? CF.stacks[i] : null;
       const cnt = (st && st.n > 1) ? '<span class="scnt">×' + st.n + '</span>' : '';
       d.innerHTML = '<b>' + (i + 1) + '</b><div class="swatch' + (id ? '' : ' none') + '"' +
-        (id ? ' style="background:#' + hex + '"' : '') + '></div>' + cnt;
+        (id ? ' style="' + (CF.blockDef(id).icon ? 'background:center/cover no-repeat url(' + CF.blockDef(id).icon + ')' : 'background:#' + hex) + '"' : '') + '></div>' + cnt;
       // タップ（スマホ）やクリックで枠を選ぶ
       d.addEventListener('pointerdown', function (e) { e.stopPropagation(); e.preventDefault(); CF.selectSlot(i); });
       hb.appendChild(d);

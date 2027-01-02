@@ -18,6 +18,7 @@
   CF.handlers = {};
   CF.modList = [];
   CF.blockMap = {};
+  CF.modRecipes = [];
 
   CF.emit = function (ev) {
     const list = CF.handlers[ev];
@@ -89,6 +90,35 @@
         const t = CF.modToggles.find(function (x) { return x.key === m.id + ':' + String(key); });
         return t ? t.value : false;
       },
+      // アイテム（置けないもの）を登録する。戻り値は id
+      registerItem: function (opt) {
+        const mk = m.id + ':' + opt.key;
+        if (!CF.blockMap[mk]) {
+          CF.blockMap[mk] = nextBlockId();
+          writeJSON(MAPKEY, CF.blockMap);
+        }
+        const id = CF.blockMap[mk];
+        CF.customBlocks.push({
+          id: id, name: String(opt.name || opt.key),
+          color: typeof opt.color === 'number' ? opt.color : 0xcccccc,
+          item: true, icon: iconOf(opt.icon)
+        });
+        return id;
+      },
+      // モブの種類を登録する。parts の tex に画像（data:URL）を入れると、その絵になる。ai(self, dt) で動きを書く
+      registerMob: function (opt) {
+        CF.registerMobKind('mod:' + m.id + ':' + String(opt.key), opt);
+        return String(opt.key);
+      },
+      spawnMob: function (key, x, y, z) { return !!CF.spawnMob('mod:' + m.id + ':' + String(key), x, y, z); },
+      giveItem: function (id, n) {
+        const left = CF.addItem(id, n || 1);
+        if (CF.refreshHotbar) CF.refreshHotbar();
+        return left;
+      },
+      // 作り方を足す。shape は ID の並び（例 [[a]] → out [b, 4]）、out は [id, 個数]
+      addRecipe: function (opt) { CF.modRecipes.push({ shape: opt.shape, out: opt.out }); },
+      // イベント：break(x,y,z,id) place(x,y,z,id) use(id,x,y,z) hit(mob,dmg) kill(mob,kind) tick(dt)
       on: function (ev, fn) { (CF.handlers[ev] = CF.handlers[ev] || []).push(fn); },
       message: function (text) { CF.toast(String(text)); },
       getBlock: function (x, y, z) { return CF.blk(x, y, z); },
@@ -127,14 +157,18 @@
     CF.modValues = readJSON(SETKEY, {});
     CF.modKeys = {};
     CF.clearOverlays();
+    CF.clearModKinds();
+    CF.clearMobs();
+    CF.modRecipes = [];
     CF.realism = false;
     // クリエイティブは初期ホットバーに戻す。サバイバルは拾った並びを残す（MODの設定は下で入り直す）
     if (CF.settings.mode === 'creative') for (let i = 0; i < DEFAULT_HOTBAR.length; i++) CF.HOTBAR[i] = DEFAULT_HOTBAR[i];
     CF.modList.forEach(function (m) {
       if (m.type !== 'cfmc') { m.error = OLD_MSG; return; }
-      if (!m.prog) return; // 読めなかったMOD（m.error はそのまま）
+      if (!m.prog && !m.js) return; // 読めなかったMOD（m.error はそのまま）
       m.error = null;
-      if (m.enabled) runProgram(m, m.prog);
+      if (!m.enabled) return;
+      if (m.prog) runProgram(m, m.prog); else runMod(m);
     });
     CF.invalidateBlocks();
     CF.setRealism(CF.realism);
@@ -167,7 +201,7 @@
   // 復号して { v: 1 | 2, text } を返す
   function decryptCfmc(text) {
     const t = String(text).trim();
-    const v = t.indexOf('CFMC2') === 0 ? 2 : 0;
+    const v = t.indexOf('CFMC3') === 0 ? 3 : (t.indexOf('CFMC2') === 0 ? 2 : 0);
     if (!v) return Promise.reject(new Error('cfmc'));
     let bytes;
     try {
@@ -285,7 +319,24 @@
 
   // 復号した内容から、MOD の中身（旧版の JavaScript か、命令の並び）を作る
   function loadedCfmc(d) {
-    return { prog: CF.parseCfml(d.text) };
+    if (d.v === 3) return { js: d.text, prog: null };   // CFMC3：JavaScript（暗号化して入れる）
+    return { js: '', prog: CF.parseCfml(d.text) };      // CFMC2：命令の形式
+  }
+
+  // JavaScript の MOD を動かす。api だけを渡す
+  function runMod(m) {
+    try {
+      const fn = new Function('api', '"use strict";\n' + m.js);
+      fn(makeApi(m));
+    } catch (e) {
+      m.error = String((e && e.message) || e);
+      console.error(e);
+    }
+  }
+
+  // 画像（data:URL）のアイコン。大きすぎるもの・画像以外は無視する
+  function iconOf(src) {
+    return typeof src === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(src) && src.length < 2000000 ? src : null;
   }
 
   // 暗号化された MOD の中身は保存データに入れない。起動のたびに復号する
@@ -305,7 +356,7 @@
     if (type !== 'cfmc') return Promise.reject(new Error('cfmc'));
     return decryptCfmc(src).then(loadedCfmc).then(function (out) {
       const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      const m = { id: id, name: name, type: 'cfmc', src: src, js: '', prog: out.prog, enabled: true, error: null };
+      const m = { id: id, name: name, type: 'cfmc', src: src, js: out.js, prog: out.prog, enabled: true, error: null };
       CF.modList.push(m);
       CF.saveMods();
       CF.reloadMods();

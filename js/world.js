@@ -180,6 +180,7 @@
     const cur = CF.blk(px, py, pz);
     if ((cur === B.AIR || cur === B.WATER) && !CF.overlapsPlayer(px, py, pz)) {
       const id = CF.HOTBAR[CF.state.slot];
+      if (CF.isItem(id)) return;   // アイテムは置けない（「使う」イベントになる）
       CF.setBlock(px, py, pz, id);
       CF.emit('place', px, py, pz, id);
     }

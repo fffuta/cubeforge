@@ -119,6 +119,7 @@
   function mt(key, vars) {
     const d = MT[CF.lang()] || MT.en;
     let s = d[key] !== undefined ? d[key] : MT.en[key];
+    if (typeof s !== 'string') s = key;
     if (vars) for (const k in vars) s = s.replace('{' + k + '}', vars[k]);
     return s;
   }
@@ -148,9 +149,10 @@
       fuse: 0, shootT: 1.5, legs: [], mats: []
     };
     K.parts.forEach(function (p) {
+      const tex = p.tex ? modTex(p.tex) : null;
       const mat = p.eye
-        ? new THREE.MeshBasicMaterial({ color: p.c })
-        : new THREE.MeshLambertMaterial({ color: p.c });
+        ? new THREE.MeshBasicMaterial({ color: p.c, map: tex })
+        : new THREE.MeshLambertMaterial({ color: p.c, map: tex });
       if (!p.eye) mob.mats.push(mat);
       const m = new THREE.Mesh(geo, mat);
       m.scale.set(p.s[0], p.s[1], p.s[2]);
@@ -159,7 +161,74 @@
       if (p.leg) mob.legs.push(m);
     });
     CF.scene.add(group);
+    mob.view = viewOf(mob);
     return mob;
+  }
+
+  // MODのAIに渡す「モブの窓口」。モブの中身には直接触らせない
+  function viewOf(m) {
+    return {
+      kind: m.kind,
+      data: {},
+      get x() { return m.x; }, get y() { return m.y; }, get z() { return m.z; },
+      get hp() { return m.hp; }, set hp(v) { m.hp = v; },
+      dist: function () { return Math.hypot(m.x - CF.player.x, m.z - CF.player.z); },
+      toPlayer: function () {
+        const dx = CF.player.x - m.x, dz = CF.player.z - m.z, d = Math.max(Math.hypot(dx, dz), 0.01);
+        return [dx / d, dz / d];
+      },
+      move: function (dx, dz) {
+        const L = Math.hypot(dx, dz);
+        if (L > 1) { dx /= L; dz /= L; }
+        m.dirX = dx; m.dirZ = dz;
+      },
+      stop: function () { m.dirX = 0; m.dirZ = 0; },
+      jump: function () { if (m.grounded) { m.vy = 7.5; m.grounded = false; } },
+      hurtPlayer: function (n) { CF.damage(+n || 1); },
+      remove: function () { m.gone = true; }
+    };
+  }
+
+  // MODの画像（data:URL）を、ドット絵のまま貼るテクスチャにする。同じ画像は1回だけ作る
+  const texCache = {};
+  function modTex(src) {
+    if (texCache[src]) return texCache[src];
+    const img = new Image();
+    img.src = src;
+    const t = new THREE.Texture(img);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    img.onload = function () { t.needsUpdate = true; };
+    texCache[src] = t;
+    return t;
+  }
+
+  // MODが作るモブの種類を登録する（reloadMods から呼ばれる）
+  CF.registerMobKind = function (kind, opt) {
+    const parts = (opt.parts || []).map(function (p) {
+      return {
+        s: p.size || [0.5, 0.5, 0.5], o: p.at || [0, 0, 0], c: p.color == null ? 0xffffff : p.color,
+        tex: typeof p.tex === 'string' && /^data:image\//.test(p.tex) ? p.tex : null,
+        leg: !!p.leg, eye: !!p.eye
+      };
+    });
+    if (!parts.length) parts.push({ s: [0.6, 0.9, 0.6], o: [0, 0, 0], c: 0xffffff, tex: null, leg: false, eye: false });
+    const ai = typeof opt.ai === 'function' ? opt.ai : null;
+    KINDS[kind] = {
+      mod: true, label: String(opt.name || opt.key), name: kind, hostile: !!opt.hostile,
+      behavior: ai ? 'ai' : (opt.hostile ? 'chase' : 'passive'), ai: ai,
+      spawn: opt.spawn || 'none', hp: +opt.hp || 6, speed: +opt.speed || 1.2, height: +opt.height || 1,
+      cap: +opt.cap || 4, grass: false, parts: parts
+    };
+  };
+  CF.clearModKinds = function () {
+    Object.keys(KINDS).forEach(function (k) { if (KINDS[k].mod) delete KINDS[k]; });
+  };
+
+  // MODのAIを1回動かす。エラーが出たらそのモブの種類のAIは止める
+  function runAi(m, dt) {
+    try { m.K.ai(m.view, dt); }
+    catch (e) { console.error(e); m.K.ai = null; m.K.behavior = 'passive'; }
   }
 
   function removeMob(m) {
@@ -236,6 +305,10 @@
     const kinds = Object.keys(KINDS).filter(function (k) {
       const K = KINDS[k];
       if (count(k) >= K.cap) return false;
+      if (K.mod) {
+        if (K.spawn === 'none') return false;
+        return K.spawn === 'any' || (K.spawn === 'night' ? night : !night);
+      }
       return K.hostile ? (night && survival) : true;
     });
     if (!kinds.length) return;
@@ -336,7 +409,10 @@
       if (dist > DESPAWN || m.y < -2) { removeMob(m); continue; }
 
       let speed = K.speed;
-      if (!K.hostile) {
+      if (K.ai) {
+        runAi(m, dt);
+        if (m.gone) { removeMob(m); continue; }
+      } else if (!K.hostile) {
         if (m.flee > 0) {
           m.flee -= dt;
           m.dirX = ex / dist; m.dirZ = ez / dist;
@@ -428,6 +504,7 @@
     if (best.hitCool > 0) return true;
     best.hitCool = HIT_COOL;
     best.hp -= 1;
+    CF.emit('hit', best.view, 1);
     best.flash = 0.25;
     CF.sfx('break');
     const p = CF.player;
@@ -436,7 +513,8 @@
     best.kvz = (kz / kd) * 3;
     if (!best.K.hostile) { best.flee = 3; best.idle = 0; }
     if (best.hp <= 0) {
-      CF.message(mt('killed', { name: mt(best.kind) }));
+      CF.message(mt('killed', { name: best.K.label || mt(best.kind) }));
+      CF.emit('kill', best.view, best.kind);
       removeMob(best);
     }
     return true;
